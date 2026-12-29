@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>BR Truck Simulator - Mobile</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #87b6e8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  canvas { display: block; }
+
+  /* ------- Touch UI overlay (transparent) ------- */
+  #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .control { position: absolute; pointer-events: auto; }
+
+  /* HUD */
+  #hud {
+    position: absolute; top: env(safe-area-inset-top, 12px); left: 50%;
+    transform: translateX(-50%); pointer-events: none;
+    text-align: center; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6);
+  }
+  #speed { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+  #gear { font-size: 14px; opacity: .85; }
+
+  /* Generic buttons */
+  .btn {
+    pointer-events: auto; border: none; border-radius: 14px;
+    padding: 12px 16px; font-size: 15px; font-weight: 700; color: #fff;
+    background: rgba(20,28,46,.55); backdrop-filter: blur(4px);
+    box-shadow: 0 4px 14px rgba(0,0,0,.35); cursor: pointer;
+  }
+  .btn:active { background: rgba(40,60,100,.8); }
+  #camToggle { top: env(safe-area-inset-top, 12px); right: 14px; }
+  #resetBtn  { top: env(safe-area-inset-top, 12px); left: 14px; }
+
+  /* Steering wheel (bottom-left) */
+  #steerWrap { left: 18px; bottom: 22px; width: 160px; height: 160px; }
+  #steerWheel {
+    width: 100%; height: 100%; border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 50%, #2a2a2e 0 26%, #15151a 27% 38%, #1d1d22 39% 100%);
+    border: 6px solid #0c0c0f;
+    box-shadow: 0 8px 22px rgba(0,0,0,.45), inset 0 0 18px rgba(0,0,0,.6);
+    position: relative; touch-action: none;
+  }
+  #steerWheel .rim {
+    position: absolute; inset: 14px; border-radius: 50%;
+    border: 8px solid #3a3a40;
+  }
+  #steerWheel .spoke {
+    position: absolute; left: 50%; top: 50%; width: 8px; height: 64%;
+    background: #3a3a40; transform: translate(-50%, -50%);
+    border-radius: 4px;
+  }
+  #steerWheel .marker {
+    position: absolute; left: 50%; top: 8px; width: 14px; height: 14px;
+    margin-left: -7px; border-radius: 50%; background: #ffcc33;
+    box-shadow: 0 0 8px #ffcc33;
+  }
+  #steerLabel {
+    position: absolute; left: 0; right: 0; bottom: -24px; text-align: center;
+    color: #fff; font-size: 12px; opacity: .8; text-shadow: 0 1px 3px #000;
+  }
+
+  /* Pedals (bottom-right) */
+  .pedal {
+    position: absolute; right: 18px; width: 104px; height: 150px;
+    border-radius: 22px; display: flex; align-items: center; justify-content: center;
+    text-align: center; color: #fff; font-weight: 800; font-size: 16px;
+    pointer-events: auto; touch-action: none; line-height: 1.1;
+    box-shadow: 0 8px 18px rgba(0,0,0,.4), inset 0 -6px 14px rgba(0,0,0,.3);
+    user-select: none;
+  }
+  #gas   { bottom: 188px; background: linear-gradient(180deg,#2e9e4f,#1c7a39); }
+  #brake { bottom: 22px;  background: linear-gradient(180deg,#d8443a,#a82a22); }
+  #gas.active   { background: linear-gradient(180deg,#46d06d,#239c49); transform: translateY(2px); }
+  #brake.active { background: linear-gradient(180deg,#ff6a5e,#c83329); transform: translateY(2px); }
+
+  #hint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    color: #fff; font-size: 12px; opacity: .75; pointer-events: none;
+    text-shadow: 0 1px 3px #000; white-space: nowrap;
+  }
+
+  /* Loading */
+  #loading {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; gap: 14px;
+    background: #0d1626; color: #cfe2ff; font-size: 18px; font-weight: 700;
+  }
+  #loading .spin {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 5px solid rgba(255,255,255,.2); border-top-color: #6fa8ff;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #err { color:#ff9a9a; font-size:14px; max-width:80%; text-align:center; }
+
+  @media (max-height: 560px) {
+    #steerWrap { width: 130px; height: 130px; }
+    .pedal { height: 120px; }
+    #gas { bottom: 150px; }
+    #speed { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+  <div id="loading"><div class="spin"></div><div>Carregando BR Truck Simulator…</div><div id="err"></div></div>
+
+  <div id="ui">
+    <div id="hud">
+      <div id="speed">0 km/h</div>
+      <div id="gear">D</div>
+    </div>
+    <button id="camToggle" class="btn">Câmera: Externa</button>
+    <button id="resetBtn" class="btn">Reset</button>
+
+    <div id="steerWrap" class="control">
+      <div id="steerWheel">
+        <div class="rim"></div>
+        <div class="spoke"></div>
+        <div class="marker"></div>
+      </div>
+      <div id="steerLabel">VOLANTE</div>
+    </div>
+
+    <div id="gas" class="pedal">ACELERAR</div>
+    <div id="brake" class="pedal">FREIO / RÉ</div>
+
+    <div id="hint">Arraste o volante • segure os pedais • teclado: W A S D</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+  import * as THREE from 'three';
+  import * as CANNON from 'cannon-es';
+
+  // =====================================================================
+  //  BR TRUCK SIMULATOR  —  Three.js + Cannon-es (RaycastVehicle)
+  //  Caminhão (cavalo mecânico) + carreta acoplada por junta de
+  //  articulação (PointToPointConstraint). Otimizado para celular.
+  // =====================================================================
+
+  // ---------- Tunables ----------
+  const ENGINE_FORCE   = 2600;   // torque nas rodas traseiras
+  const STEER_MAX      = 0.5;    // rad (~28°)
+  const ENGINE_SIGN    = 1;      // se o caminhão andar p/ trás ao acelerar, troque p/ -1
+  const STEER_SIGN     = 1;      // se virar p/ lado oposto, troque p/ -1
+  const MAX_WHEEL_ROT  = Math.PI * 0.7; // rotação visual máx. do volante
+
+  // ---------- Renderer / Scene / Camera ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8fc1ee);
+  scene.fog = new THREE.Fog(0x8fc1ee, 70, 340);
+
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1200);
+  camera.position.set(0, 8, -16);
+
+  // ---------- Lights ----------
+  const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x46632f, 0.85);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xfff3e0, 1.15);
+  sun.position.set(60, 120, 40);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 360;
+  sun.shadow.bias = -0.0004;
+  const SH = 70;
+  sun.shadow.camera.left = -SH; sun.shadow.camera.right = SH;
+  sun.shadow.camera.top = SH; sun.shadow.camera.bottom = -SH;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  // =====================================================================
+  //  PHYSICS WORLD
+  // =====================================================================
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+  world.broadphase = new CANNON.SAPBroadphase(world);
+  world.allowSleep = false;
+  world.defaultContactMaterial.friction = 0.4;
+
+  // Collision groups: ground=1, chassis=2
+  const groundBody = new CANNON.Body({ mass: 0, collisionFilterGroup: 1, collisionFilterMask: -1 });
+  groundBody.addShape(new CANNON.Plane());
+  groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0); // normal -> +y
+  world.addBody(groundBody);
+
+  // =====================================================================
+  //  VEHICLE BUILDER (RaycastVehicle)
+  // =====================================================================
+  function buildWheelOptions(x, z) {
+    return {
+      radius: 0.5,
+      directionLocal: new CANNON.Vec3(0, -1, 0),
+      suspensionStiffness: 34,
+      suspensionRestLength: 0.35,
+      frictionSlip: 2.0,
+      dampingRelaxation: 2.4,
+      dampingCompression: 4.4,
+      maxSuspensionForce: 100000,
+      rollInfluence: 0.03,
+      axleLocal: new CANNON.Vec3(1, 0, 0),
+      chassisConnectionPointLocal: new CANNON.Vec3(x, 0, z),
+      maxSuspensionTravel: 0.3,
+      customSlidingRotationalSpeed: -30,
+      useCustomSlidingRotationalSpeed: true,
+    };
+  }
+
+  function makeRaycastVehicle(chassisHalf, mass, position) {
+    const shape = new CANNON.Box(new CANNON.Vec3(chassisHalf.x, chassisHalf.y, chassisHalf.z));
+    const body = new CANNON.Body({ mass });
+    body.addShape(shape);
+    body.position.copy(position);
+    body.angularDamping = 0.35;
+    body.linearDamping = 0.04;
+    body.collisionFilterGroup = 2;       // chassis
+    body.collisionFilterMask = 1;        // colide só com o chão (não com a carreta)
+
+    const vehicle = new CANNON.RaycastVehicle({
+      chassisBody: body,
+      indexForwardAxis: 2,   // +z = frente
+      indexRightAxis: 0,    // +x = direita
+      indexUpAxis: 1,       // +y = cima
+    });
+    return { vehicle, body };
+  }
+
+  // ----- Cavalo mecânico (trator) -----
+  const tractor = makeRaycastVehicle(new CANNON.Vec3(1, 0.5, 2.5), 220, new CANNON.Vec3(0, 1.2, 0));
+  {
+    const w = buildWheelOptions;
+    tractor.vehicle.addWheel(w( 1.0,  1.9)); // 0 frente dir
+    tractor.vehicle.addWheel(w(-1.0,  1.9)); // 1 frente esq
+    tractor.vehicle.addWheel(w( 1.0, -1.9)); // 2 trás  dir (tração)
+    tractor.vehicle.addWheel(w(-1.0, -1.9)); // 3 trás  esq (tração)
+    tractor.vehicle.addToWorld(world);
+  }
+
+  // ----- Carreta (reboque) -----
+  const trailer = makeRaycastVehicle(new CANNON.Vec3(1, 0.5, 3), 130, new CANNON.Vec3(0, 1.2, -5.5));
+  {
+    const w = buildWheelOptions;
+    trailer.vehicle.addWheel(w( 1.0, -2.6)); // roda traseira dir
+    trailer.vehicle.addWheel(w(-1.0, -2.6)); // roda traseira esq
+    trailer.vehicle.addToWorld(world);
+  }
+
+  // ----- Junta de articulação (quinta roda) -----
+  const joint = new CANNON.PointToPointConstraint(
+    tractor.body, new CANNON.Vec3(0, 0, -2.5), // atrás do trator
+    trailer.body, new CANNON.Vec3(0, 0,  3.0), // frente da carreta
+    1e6
+  );
+  world.addConstraint(joint);
+
+  // =====================================================================
+  //  VISUALS
+  // =====================================================================
+  const matBody  = new THREE.MeshStandardMaterial({ color: 0x2b3a8c, roughness: 0.55, metalness: 0.25 });
+  const matCab   = new THREE.MeshStandardMaterial({ color: 0xc8d2e8, roughness: 0.4,  metalness: 0.3 });
+  const matGlass = new THREE.MeshStandardMaterial({ color: 0x9fd0ff, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+  const matCont  = new THREE.MeshStandardMaterial({ color: 0xb5302a, roughness: 0.6,  metalness: 0.1 });
+  const matTire  = new THREE.MeshStandardMaterial({ color: 0x141417, roughness: 0.9 });
+  const matHub   = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.7 });
+  const matSpoke = new THREE.MeshStandardMaterial({ color: 0xe8e8ec, roughness: 0.5 });
+  const matTrunk = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 });
+  const matLeaf  = new THREE.MeshStandardMaterial({ color: 0x2f7d3a, roughness: 0.9 });
+  const matPole  = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.8, metalness: 0.2 });
+
+  function addMesh(group, geo, mat, x, y, z, cast = true) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast; m.receiveShadow = true;
+    group.add(m);
+    return m;
+  }
+
+  // ---- Tractor visual ----
+  const tractorGroup = new THREE.Group();
+  scene.add(tractorGroup);
+  addMesh(tractorGroup, new THREE.BoxGeometry(2, 1, 5), matBody, 0, 0, 0);
+  // Cabine (cab-over) montada por painéis — sem caixa sólida, para que a
+  // câmera interna enxergue para fora pelo para-brisa e pelas janelas.
+  addMesh(tractorGroup, new THREE.BoxGeometry(2, 0.75, 2.6), matCab, 0, 0.875, 1.2);  // parte inferior (até a cintura)
+  addMesh(tractorGroup, new THREE.BoxGeometry(2, 0.18, 2.6), matCab, 0, 2.39, 1.2);   // teto
+  addMesh(tractorGroup, new THREE.BoxGeometry(2, 1.0, 0.12), matCab, 0, 1.75, -0.04); // painel traseiro
+  for (const px of [-0.93, 0.93]) for (const pz of [2.43, -0.03])                      // colunas
+    addMesh(tractorGroup, new THREE.BoxGeometry(0.14, 1.0, 0.14), matCab, px, 1.75, pz);
+  addMesh(tractorGroup, new THREE.BoxGeometry(1.72, 0.95, 0.06), matGlass, 0, 1.75, 2.46, false); // para-brisa
+  for (const sx of [-0.97, 0.97])                                                       // janelas laterais
+    addMesh(tractorGroup, new THREE.BoxGeometry(0.06, 0.95, 2.3), matGlass, sx, 1.75, 1.2, false);
+  // Interior visível na câmera da cabine: painel + volante do motorista (esquerda)
+  addMesh(tractorGroup, new THREE.BoxGeometry(1.8, 0.28, 0.5), matTire, 0, 1.32, 2.15, false);
+  const cabWheel = addMesh(tractorGroup, new THREE.TorusGeometry(0.28, 0.045, 8, 20), matTire, -0.45, 1.55, 1.75, false);
+  cabWheel.rotation.x = -0.35;
+  addMesh(tractorGroup, new THREE.BoxGeometry(2.05, 0.4, 0.6), matBody, 0, 0.2, -2.4);   // suporte traseiro
+  // escapamento
+  addMesh(tractorGroup, new THREE.CylinderGeometry(0.12, 0.12, 1.2, 10), matHub, 0.7, 1.0, 1.6);
+  // faróis
+  addMesh(tractorGroup, new THREE.BoxGeometry(0.4, 0.3, 0.1), new THREE.MeshStandardMaterial({ color: 0xfff2b0, emissive: 0xffcc44, emissiveIntensity: 0.6 }), 0.6, 0.7, 2.55);
+  addMesh(tractorGroup, new THREE.BoxGeometry(0.4, 0.3, 0.1), new THREE.MeshStandardMaterial({ color: 0xfff2b0, emissive: 0xffcc44, emissiveIntensity: 0.6 }), -0.6, 0.7, 2.55);
+
+  // ---- Trailer visual ----
+  const trailerGroup = new THREE.Group();
+  scene.add(trailerGroup);
+  addMesh(trailerGroup, new THREE.BoxGeometry(2, 1, 6), matBody, 0, 0, 0);
+  addMesh(trailerGroup, new THREE.BoxGeometry(2.2, 2.6, 5.6), matCont, 0, 1.6, -0.2); // container
+  // listras do container
+  for (let i = -2; i <= 2; i++) {
+    addMesh(trailerGroup, new THREE.BoxGeometry(2.22, 0.12, 5.62), new THREE.MeshStandardMaterial({ color: 0xf2f2f2 }), 0, 1.6 + i * 0.55, -0.2, false);
+  }
+
+  // ---- Wheel meshes (world-space, updated from RaycastVehicle) ----
+  const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.42, 18);
+  wheelGeo.rotateZ(Math.PI / 2); // eixo do cilindro -> eixo X (igual a axleLocal)
+  const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.46, 12); hubGeo.rotateZ(Math.PI / 2);
+  const spokeGeo = new THREE.BoxGeometry(0.14, 0.5, 0.14);
+
+  function makeWheelMesh() {
+    const g = new THREE.Group();
+    const tire = new THREE.Mesh(wheelGeo, matTire); tire.castShadow = true; g.add(tire);
+    const hub = new THREE.Mesh(hubGeo, matHub); hub.castShadow = true; g.add(hub);
+    const spoke = new THREE.Mesh(spokeGeo, matSpoke); g.add(spoke); // quebra simetria p/ ver rotação
+    scene.add(g);
+    return g;
+  }
+
+  const tractorWheelMeshes = [makeWheelMesh(), makeWheelMesh(), makeWheelMesh(), makeWheelMesh()];
+  const trailerWheelMeshes = [makeWheelMesh(), makeWheelMesh()];
+
+  function syncVehicle(vehicle, group, wheelMeshes) {
+    group.position.copy(vehicle.chassisBody.position);
+    group.quaternion.copy(vehicle.chassisBody.quaternion);
+    for (let i = 0; i < vehicle.wheelInfos.length; i++) {
+      vehicle.updateWheelTransform(i);
+      const t = vehicle.wheelInfos[i].worldTransform;
+      wheelMeshes[i].position.copy(t.position);
+      wheelMeshes[i].quaternion.copy(t.quaternion);
+    }
+  }
+
+  // =====================================================================
+  //  SCENARIO  (asfalto longo + acostamento + terreno + postes/árvores)
+  // =====================================================================
+  // Terreno (grama)
+  const grass = new THREE.Mesh(
+    new THREE.PlaneGeometry(800, 800),
+    new THREE.MeshStandardMaterial({ color: 0x557d39, roughness: 1 })
+  );
+  grass.rotation.x = -Math.PI / 2;
+  grass.position.y = -0.05;
+  grass.receiveShadow = true;
+  scene.add(grass);
+
+  // Textura do asfalto com marcações (canvas)
+  function makeRoadTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3a3b40'; ctx.fillRect(0, 0, 128, 256);
+    // ruído sutil
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.04})`;
+      ctx.fillRect(Math.random() * 128, Math.random() * 256, 2, 2);
+    }
+    ctx.fillStyle = '#f4f4f4';
+    ctx.fillRect(5, 0, 4, 256);    // borda esq (contínua)
+    ctx.fillRect(119, 0, 4, 256);  // borda dir (contínua)
+    ctx.fillRect(62, 0, 4, 128);   // linha central tracejada (metade => repete)
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 40);
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const ROAD_LEN = 400, ROAD_W = 14;
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(ROAD_W, ROAD_LEN),
+    new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.95 })
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.y = 0.0;
+  road.receiveShadow = true;
+  scene.add(road);
+
+  // Acostamentos (shoulders)
+  const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x4c4d52, roughness: 1 });
+  for (const sx of [-1, 1]) {
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(2, ROAD_LEN), shoulderMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(sx * 8, 0.006, 0);
+    sh.receiveShadow = true;
+    scene.add(sh);
+  }
+
+  // Postes (referência de velocidade) + árvores espalhadas
+  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
+  const leafGeo  = new THREE.ConeGeometry(1.6, 4.2, 9);
+  const poleGeo  = new THREE.CylinderGeometry(0.18, 0.22, 7, 8);
+  const armGeo   = new THREE.BoxGeometry(2.2, 0.18, 0.18);
+
+  function addTree(x, z) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(trunkGeo, matTrunk); trunk.position.y = 1.1;
+    const leaf = new THREE.Mesh(leafGeo, matLeaf); leaf.position.y = 4.0;
+    trunk.castShadow = leaf.castShadow = true;
+    g.add(trunk); g.add(leaf);
+    g.position.set(x, 0, z);
+    const s = 0.8 + Math.random() * 0.7; g.scale.setScalar(s);
+    scene.add(g);
+  }
+  function addPole(x, z) {
+    const g = new THREE.Group();
+    const p = new THREE.Mesh(poleGeo, matPole); p.position.y = 3.5; p.castShadow = true;
+    const arm = new THREE.Mesh(armGeo, matPole); arm.position.set(0, 6.6, 0.8); arm.castShadow = true;
+    g.add(p); g.add(arm);
+    g.position.set(x, 0, z);
+    scene.add(g);
+  }
+
+  for (let z = -ROAD_LEN / 2 + 10; z < ROAD_LEN / 2; z += 24) {
+    addPole(-9, z); addPole(9, z);
+    addTree(-13 - Math.random() * 26, z + (Math.random() - 0.5) * 16);
+    addTree( 13 + Math.random() * 26, z + (Math.random() - 0.5) * 16);
+  }
+
+  // =====================================================================
+  //  CONTROLS
+  // =====================================================================
+  const keys = {};
+  addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+  addEventListener('keyup',   e => { keys[e.key.toLowerCase()] = false; });
+  addEventListener('contextmenu', e => e.preventDefault());
+
+  // Steering wheel (rotary drag)
+  const steerWheel = document.getElementById('steerWheel');
+  let dragging = false, lastAngle = 0, wheelAngle = 0;
+  function centerOf(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  function pointerAngle(e, c) { return Math.atan2(e.clientY - c.y, e.clientX - c.x); }
+
+  steerWheel.addEventListener('pointerdown', e => {
+    dragging = true; lastAngle = pointerAngle(e, centerOf(steerWheel));
+    steerWheel.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  steerWheel.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const c = centerOf(steerWheel);
+    let a = pointerAngle(e, c);
+    let d = a - lastAngle;
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    lastAngle = a;
+    wheelAngle = Math.max(-MAX_WHEEL_ROT, Math.min(MAX_WHEEL_ROT, wheelAngle + d));
+    steerWheel.style.transform = `rotate(${wheelAngle}rad)`;
+    e.preventDefault();
+  });
+  function endDrag() { dragging = false; }
+  steerWheel.addEventListener('pointerup', endDrag);
+  steerWheel.addEventListener('pointercancel', endDrag);
+
+  // Pedals
+  let gasOn = false, brakeOn = false;
+  function bindPedal(el, set) {
+    const on  = e => { set(true);  el.classList.add('active');  e.preventDefault(); };
+    const off = e => { set(false); el.classList.remove('active'); e.preventDefault(); };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointerleave', off);
+    el.addEventListener('pointercancel', off);
+  }
+  bindPedal(document.getElementById('gas'),   v => gasOn = v);
+  bindPedal(document.getElementById('brake'), v => brakeOn = v);
+
+  // Camera toggle
+  let cameraMode = 'third';
+  const camBtn = document.getElementById('camToggle');
+  camBtn.addEventListener('click', () => {
+    cameraMode = cameraMode === 'third' ? 'first' : 'third';
+    camBtn.textContent = 'Câmera: ' + (cameraMode === 'third' ? 'Externa' : 'Cabine');
+  });
+
+  // Reset
+  document.getElementById('resetBtn').addEventListener('click', resetTruck);
+  function resetTruck() {
+    const set = (b, p) => { b.position.copy(p); b.quaternion.set(0, 0, 0, 1); b.velocity.setZero(); b.angularVelocity.setZero(); };
+    set(tractor.body, new CANNON.Vec3(0, 1.4, 0));
+    set(trailer.body, new CANNON.Vec3(0, 1.4, -5.5));
+  }
+
+  // =====================================================================
+  //  PER-FRAME CONTROL + CAMERA + HUD
+  // =====================================================================
+  let steer = 0;            // valor atual aplicado (rad)
+  const speedEl = document.getElementById('speed');
+  const gearEl = document.getElementById('gear');
+  const _look = new THREE.Vector3();
+  const _fwd = new THREE.Vector3();
+  const _side = new THREE.Vector3();
+  const _up = new THREE.Vector3();
+  const _tmp = new THREE.Vector3();
+
+  function forwardSpeed() {
+    _fwd.set(0, 0, 1).applyQuaternion(tractorGroup.quaternion);
+    const v = tractor.body.velocity;
+    return v.x * _fwd.x + v.y * _fwd.y + v.z * _fwd.z;
+  }
+
+  function updateControls() {
+    // steer input
+    let input = 0;
+    if (dragging) {
+      input = wheelAngle / MAX_WHEEL_ROT;
+    } else {
+      if (keys['a'] || keys['arrowleft'])  input -= 1;
+      if (keys['d'] || keys['arrowright']) input += 1;
+      if (input === 0 && Math.abs(wheelAngle) > 0.01) input = wheelAngle / MAX_WHEEL_ROT;
+    }
+    const target = Math.max(-1, Math.min(1, input)) * STEER_MAX;
+    steer += (target - steer) * 0.2;
+    tractor.vehicle.setSteeringValue(STEER_SIGN * steer, 0);
+    tractor.vehicle.setSteeringValue(STEER_SIGN * steer, 1);
+
+    // engine / brake
+    const fs = forwardSpeed();
+    let engine = 0;
+    if (gasOn || keys['w'] || keys['arrowup']) {
+      engine = ENGINE_FORCE;
+    } else if (brakeOn || keys['s'] || keys['arrowdown'] || keys[' ']) {
+      if (fs > 0.5)       engine = -ENGINE_FORCE;       // freia (desacelera)
+      else if (fs < -0.5) engine =  ENGINE_FORCE;        // freia a ré
+      else                engine = -ENGINE_FORCE;        // de parado => ré
+    }
+    engine *= ENGINE_SIGN;
+    tractor.vehicle.applyEngineForce(engine, 2);
+    tractor.vehicle.applyEngineForce(engine, 3);
+    tractor.vehicle.setBrake(0, 0);
+    tractor.vehicle.setBrake(0, 1);
+    tractor.vehicle.setBrake(0, 2);
+    tractor.vehicle.setBrake(0, 3);
+  }
+
+  function updateCamera(dt) {
+    _fwd.set(0, 0, 1).applyQuaternion(tractorGroup.quaternion);
+    const tp = tractorGroup.position;
+    if (cameraMode === 'third') {
+      _tmp.copy(tp).addScaledVector(_fwd, -9.5).add(new THREE.Vector3(0, 4.6, 0));
+      camera.position.lerp(_tmp, 0.12);
+      _look.lerp(_tmp.copy(tp).add(new THREE.Vector3(0, 1.3, 0)), 0.18);
+      camera.lookAt(_look);
+    } else {
+      // Câmera interna: posição do motorista (lado esquerdo), olhando
+      // para a frente pelo para-brisa, levemente para baixo sobre o painel.
+      _side.set(1, 0, 0).applyQuaternion(tractorGroup.quaternion);
+      _up.set(0, 1, 0).applyQuaternion(tractorGroup.quaternion);
+      _tmp.copy(tp)
+        .addScaledVector(_fwd, 0.95)    // dentro da cabine
+        .addScaledVector(_side, -0.45)  // assento do motorista (esquerda)
+        .addScaledVector(_up, 1.85);    // altura dos olhos
+      camera.position.copy(_tmp);
+      _look.copy(_tmp).addScaledVector(_fwd, 25).addScaledVector(_up, -1.5);
+      camera.lookAt(_look);
+    }
+    // sun shadow segue o caminhão
+    sun.position.set(tp.x + 60, 120, tp.z + 40);
+    sun.target.position.copy(tp);
+    sun.target.updateMatrixWorld();
+  }
+
+  let hudTimer = 0;
+  function updateHUD() {
+    const fs = forwardSpeed();
+    const kmh = Math.abs(fs) * 3.6;
+    speedEl.textContent = kmh.toFixed(0) + ' km/h';
+    gearEl.textContent = fs < -0.5 ? 'R' : 'D';
+  }
+
+  // =====================================================================
+  //  MAIN LOOP
+  // =====================================================================
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 1 / 30);
+
+    // auto-centra o volante quando solto
+    if (!dragging && Math.abs(wheelAngle) > 0.0005) {
+      wheelAngle *= 0.9;
+      steerWheel.style.transform = `rotate(${wheelAngle}rad)`;
+    }
+
+    updateControls();
+    world.step(1 / 60, dt, 3);
+
+    syncVehicle(tractor.vehicle, tractorGroup, tractorWheelMeshes);
+    syncVehicle(trailer.vehicle, trailerGroup, trailerWheelMeshes);
+
+    updateCamera(dt);
+    hudTimer += dt;
+    if (hudTimer > 0.1) { updateHUD(); hudTimer = 0; }
+
+    renderer.render(scene, camera);
+  }
+
+  // hide loading once first frame is ready
+  function start() {
+    document.getElementById('loading').style.display = 'none';
+    animate();
+  }
+
+  addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // give physics a moment to settle, then start
+  setTimeout(start, 200);
+
+  // surface any runtime error to the loading overlay (helpful on mobile)
+  addEventListener('error', e => {
+    const el = document.getElementById('err');
+    if (el) el.textContent = 'Erro: ' + (e.message || e.error);
+  });
+  </script>
+</body>
+</html>
