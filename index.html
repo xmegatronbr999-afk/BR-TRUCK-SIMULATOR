@@ -283,9 +283,9 @@
   // =====================================================================
   //  VISUALS
   // =====================================================================
-  const matBody  = new THREE.MeshStandardMaterial({ color: 0x2b3a8c, roughness: 0.55, metalness: 0.25 });
-  const matCab   = new THREE.MeshStandardMaterial({ color: 0xc8d2e8, roughness: 0.4,  metalness: 0.3 });
-  const matGlass = new THREE.MeshStandardMaterial({ color: 0x9fd0ff, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+  const matBody  = new THREE.MeshPhysicalMaterial({ color: 0x2b3a8c, roughness: 0.2, metalness: 0.85, clearcoat: 1 });
+  const matCab   = new THREE.MeshPhysicalMaterial({ color: 0xc8d2e8, roughness: 0.2, metalness: 0.85, clearcoat: 1 });
+  const matGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fd0ff, roughness: 0.1, transmission: 0.9, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   const matCont  = new THREE.MeshStandardMaterial({ color: 0xb5302a, roughness: 0.6,  metalness: 0.1 });
   const matTire  = new THREE.MeshStandardMaterial({ color: 0x141417, roughness: 0.9 });
   const matHub   = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.7 });
@@ -372,7 +372,7 @@
   // Terreno (grama)
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(800, 800),
-    new THREE.MeshStandardMaterial({ color: 0x557d39, roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: 0x557d39, roughness: 1.0, metalness: 0 })
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.05;
@@ -404,7 +404,7 @@
   const ROAD_LEN = 400, ROAD_W = 14;
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(ROAD_W, ROAD_LEN),
-    new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.5 })
   );
   road.rotation.x = -Math.PI / 2;
   road.position.y = 0.0;
