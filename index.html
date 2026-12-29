@@ -168,6 +168,8 @@
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   document.body.appendChild(renderer.domElement);
 
@@ -185,10 +187,10 @@
   const sun = new THREE.DirectionalLight(0xfff3e0, 1.15);
   sun.position.set(60, 120, 40);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 360;
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.0001;
   const SH = 70;
   sun.shadow.camera.left = -SH; sun.shadow.camera.right = SH;
   sun.shadow.camera.top = SH; sun.shadow.camera.bottom = -SH;
